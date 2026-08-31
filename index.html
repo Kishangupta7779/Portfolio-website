@@ -89,8 +89,10 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
-      filter: brightness(0.92) contrast(1.06) saturate(1.08);
+      image-rendering: -webkit-optimize-contrast;
+      image-rendering: crisp-edges;
       will-change: transform;
+      transform: translateZ(0);
     }
 
     /* Floating Particle Canvas */
@@ -2320,11 +2322,11 @@
   <!-- Toast Notification element -->
   <div id="toast">Copied to clipboard!</div>
 
-  <!-- Main Animation & Interactive Script (Ultra-Optimized) -->
+  <!-- Main Animation & Interactive Script (High Quality & Silky Smooth) -->
   <script>
     (function () {
       const TOTAL_FRAMES = 240;
-      const INITIAL_BATCH = 15; // Fast start: unlock UI immediately once first 15 frames are ready
+      const INITIAL_BATCH = 20; // Fast initial unlock for instant interaction
       const canvas = document.getElementById('anim-canvas');
       const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
       const loader = document.getElementById('loader');
@@ -2341,7 +2343,9 @@
       let renderedFrame = -1;
       let isReady = false;
       let isAnimating = false;
-      let scrollRafId = null;
+
+      // Coordinate tracking for centered cover rendering
+      let drawX = 0, drawY = 0, drawW = 0, drawH = 0;
 
       function pad(num, size = 3) {
         let s = num + "";
@@ -2354,22 +2358,25 @@
         const imgWidth = firstImg ? firstImg.naturalWidth : 1080;
         const imgHeight = firstImg ? firstImg.naturalHeight : 1920;
         
-        // Smart DPR capping to prevent GPU fill-rate exhaustion on mobile / high-res displays
-        const maxDpr = isMobile ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.5);
+        // High-DPI support: crystal clear up to 2.0x Retina
+        const dpr = isMobile ? Math.min(window.devicePixelRatio || 1, 1.5) : Math.min(window.devicePixelRatio || 1, 2.0);
         const windowWidth = window.innerWidth;
         const windowHeight = window.innerHeight;
 
-        const scale = Math.max(windowWidth / imgWidth, windowHeight / imgHeight);
-        const displayWidth = Math.round(imgWidth * scale);
-        const displayHeight = Math.round(imgHeight * scale);
+        canvas.width = Math.round(windowWidth * dpr);
+        canvas.height = Math.round(windowHeight * dpr);
+        canvas.style.width = windowWidth + 'px';
+        canvas.style.height = windowHeight + 'px';
 
-        canvas.width = Math.round(displayWidth * maxDpr);
-        canvas.height = Math.round(displayHeight * maxDpr);
-        canvas.style.width = displayWidth + 'px';
-        canvas.style.height = displayHeight + 'px';
+        // Precise cover & center calculations
+        const scale = Math.max(canvas.width / imgWidth, canvas.height / imgHeight);
+        drawW = Math.round(imgWidth * scale);
+        drawH = Math.round(imgHeight * scale);
+        drawX = Math.round((canvas.width - drawW) / 2);
+        drawY = Math.round((canvas.height - drawH) / 2);
 
         ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = isMobile ? 'medium' : 'high';
+        ctx.imageSmoothingQuality = 'high';
 
         renderedFrame = -1;
         renderFrame(Math.round(currentFrame));
@@ -2379,15 +2386,15 @@
         const frameIdx = Math.max(0, Math.min(TOTAL_FRAMES - 1, index));
         if (frameIdx === renderedFrame) return;
 
-        // Use requested frame or nearest loaded frame for zero stutter
+        // Use requested frame or closest available loaded frame to guarantee continuous fluidity
         let img = frames[frameIdx];
         if (!img || !img.complete || img.naturalWidth === 0) {
           for (let offset = 1; offset < TOTAL_FRAMES; offset++) {
-            if (frames[frameIdx - offset] && frames[frameIdx - offset].complete) {
+            if (frames[frameIdx - offset] && frames[frameIdx - offset].complete && frames[frameIdx - offset].naturalWidth > 0) {
               img = frames[frameIdx - offset];
               break;
             }
-            if (frames[frameIdx + offset] && frames[frameIdx + offset].complete) {
+            if (frames[frameIdx + offset] && frames[frameIdx + offset].complete && frames[frameIdx + offset].naturalWidth > 0) {
               img = frames[frameIdx + offset];
               break;
             }
@@ -2395,7 +2402,7 @@
         }
 
         if (img && img.complete && img.naturalWidth > 0) {
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, drawX, drawY, drawW, drawH);
           renderedFrame = frameIdx;
           if (hudFrame) {
             hudFrame.innerText = `FRAME: ${pad(frameIdx + 1, 3)}/${TOTAL_FRAMES}`;
@@ -2410,6 +2417,7 @@
         }
       }
 
+      // High-precision silky smooth LERP loop
       function tick() {
         if (!isReady) {
           isAnimating = false;
@@ -2417,20 +2425,20 @@
         }
 
         const diff = targetFrame - currentFrame;
-        if (Math.abs(diff) > 0.005) {
-          currentFrame += diff * 0.16;
+        if (Math.abs(diff) > 0.002) {
+          currentFrame += diff * 0.14; // Perfectly tuned silky damping factor
           renderFrame(Math.round(currentFrame));
           requestAnimationFrame(tick);
         } else {
           currentFrame = targetFrame;
           renderFrame(Math.round(currentFrame));
-          isAnimating = false; // Sleep GPU when scroll reaches target!
+          isAnimating = false;
         }
       }
 
       function updateScroll() {
         if (!isReady) return;
-        const scrollY = window.scrollY;
+        const scrollY = window.scrollY || window.pageYOffset;
         const scrollMax = document.documentElement.scrollHeight - window.innerHeight;
         if (scrollMax <= 0) return;
 
@@ -2448,14 +2456,6 @@
         startAnimationLoop();
       }
 
-      function onScrollThrottled() {
-        if (scrollRafId) return;
-        scrollRafId = requestAnimationFrame(() => {
-          updateScroll();
-          scrollRafId = null;
-        });
-      }
-
       function loadSingleFrame(i) {
         return new Promise((resolve) => {
           const img = new Image();
@@ -2466,7 +2466,6 @@
             loadedCount++;
             frames[i - 1] = img;
 
-            // Fast reveal loader progress
             if (!isReady) {
               const displayPercent = Math.min(100, Math.round((loadedCount / INITIAL_BATCH) * 100));
               loaderText.innerText = `INITIALIZING ENGINE ${displayPercent}%`;
@@ -2479,40 +2478,45 @@
                   resizeCanvas();
                   updateScroll();
                   startAnimationLoop();
-                }, 150);
+                }, 100);
               }
             }
             resolve();
           };
 
-          img.onload = onDone;
+          img.onload = () => {
+            if (img.decode) {
+              img.decode().then(onDone).catch(onDone);
+            } else {
+              onDone();
+            }
+          };
           img.onerror = onDone;
         });
       }
 
-      // Progressive chunked preloading: critical batch first, then stream in background
+      // Stream frames in progressive high-speed batches
       async function preloadImagesProgressive() {
-        // Priority batch (first 15 frames)
+        // Priority batch (first 20 frames)
         const priorityPromises = [];
         for (let i = 1; i <= Math.min(INITIAL_BATCH, TOTAL_FRAMES); i++) {
           priorityPromises.push(loadSingleFrame(i));
         }
         await Promise.all(priorityPromises);
 
-        // Background chunked loading (chunks of 10 to keep network & UI butter-smooth)
-        const CHUNK_SIZE = 12;
+        // Stream all remaining frames smoothly
+        const CHUNK_SIZE = 16;
         for (let i = INITIAL_BATCH + 1; i <= TOTAL_FRAMES; i += CHUNK_SIZE) {
           const chunk = [];
           for (let j = i; j < i + CHUNK_SIZE && j <= TOTAL_FRAMES; j++) {
             chunk.push(loadSingleFrame(j));
           }
           await Promise.all(chunk);
-          // Yield to main thread
-          await new Promise(r => setTimeout(r, 20));
+          await new Promise(r => setTimeout(r, 10));
         }
       }
 
-      window.addEventListener('scroll', onScrollThrottled, { passive: true });
+      window.addEventListener('scroll', updateScroll, { passive: true });
       window.addEventListener('resize', resizeCanvas, { passive: true });
 
       preloadImagesProgressive();
